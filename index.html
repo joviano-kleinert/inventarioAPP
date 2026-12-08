@@ -29,10 +29,12 @@
     width:100%;padding:12px;border:1px solid var(--bd);border-radius:10px;font-size:16px;background:#fff}
   input:focus,select:focus{outline:2px solid var(--pri);border-color:var(--pri)}
   button{cursor:pointer;border:none;border-radius:10px;padding:12px 16px;font-size:16px;font-weight:600}
+  button:disabled{opacity:.55;cursor:not-allowed}
   .btn-pri{background:var(--pri);color:#fff;width:100%}
   .btn-pri:active{background:var(--pri-2)}
   .btn-sec{background:#fff;color:var(--pri);border:1px solid var(--pri);width:100%}
-  .btn-danger{background:#fff;color:var(--err);border:1px solid var(--err)}
+  .btn-danger{background:#fff;color:var(--err);border:1px solid var(--err);width:100%}
+  .btn-sm{padding:8px 12px;font-size:13px;border-radius:8px}
   .row{display:flex;gap:8px}
   .row > *{flex:1}
   .tipo{display:grid;gap:10px;margin-top:8px}
@@ -55,11 +57,33 @@
   #reader{width:100%;border-radius:10px;overflow:hidden;margin-top:10px}
   .aviso{background:#fff7ed;border:1px solid #fed7aa;color:#9a3412;padding:10px;border-radius:10px;font-size:13px;margin-top:10px}
   .aviso.ok{background:#ecfdf5;border-color:#bbf7d0;color:#166534}
+  .aviso.err{background:#fef2f2;border-color:#fecaca;color:#991b1b}
   .foot{display:flex;gap:8px;margin-top:12px}
   .hidden{display:none !important}
   .tag{display:inline-block;background:#eef5ff;color:var(--pri);padding:2px 8px;border-radius:999px;font-size:12px;margin-left:6px}
   .divisor{border-top:1px solid var(--bd);margin:16px 0 8px}
   .rotulo{font-size:13px;color:var(--mut);margin:4px 0 0}
+
+  /* OCR crop & candidates */
+  .ocr-viewer{margin-top:10px;border:1px solid var(--bd);border-radius:10px;padding:10px;background:#f8fafc}
+  .ocr-canvas-wrap{position:relative;width:100%;overflow:hidden;border-radius:8px;border:1px solid var(--bd);background:#111;touch-action:none;user-select:none}
+  .ocr-canvas-wrap canvas{display:block;width:100%;height:auto;cursor:crosshair;touch-action:none}
+  .ocr-hint{font-size:12px;color:var(--mut);margin:6px 0 0}
+  .ocr-actions{display:grid;grid-template-columns:1fr 1fr;gap:8px;margin-top:8px}
+  .ocr-actions .full{grid-column:1 / -1}
+  .chips{display:flex;flex-wrap:wrap;gap:6px;margin-top:8px}
+  .chip{background:#eef5ff;border:1px solid #bfdbfe;color:var(--pri-2);border-radius:8px;padding:8px 10px;font-size:13px;font-weight:600;text-align:left}
+  .chip.ativo{background:var(--pri);color:#fff;border-color:var(--pri)}
+  .chip small{display:block;font-weight:400;font-size:11px;opacity:.85}
+
+  /* Modal fullscreen para seleção em imagem ampliada */
+  .modal-ocr{position:fixed;inset:0;z-index:50;background:rgba(15,23,42,.92);display:flex;flex-direction:column;padding:12px}
+  .modal-ocr-head{display:flex;align-items:center;justify-content:space-between;color:#fff;margin-bottom:8px;gap:8px}
+  .modal-ocr-head h3{margin:0;font-size:15px}
+  .modal-ocr-body{flex:1;display:flex;align-items:center;justify-content:center;overflow:auto;min-height:0}
+  .modal-ocr-body .ocr-canvas-wrap{max-width:100%;max-height:100%;width:auto}
+  .modal-ocr-body canvas{max-height:72vh;width:auto;max-width:100%}
+  .modal-ocr-foot{display:flex;gap:8px;margin-top:10px}
 </style>
 </head>
 <body>
@@ -83,6 +107,7 @@
       <input id="usuario" type="text" autocomplete="username" placeholder="Ex.: joao.silva">
       <label for="matricula">Matrícula</label>
       <input id="matricula" type="text" inputmode="numeric" placeholder="Ex.: 123456">
+      <div id="loginStatus" class="aviso hidden"></div>
       <div class="foot">
         <button class="btn-pri" onclick="irParaLocal()">Avançar</button>
       </div>
@@ -98,6 +123,7 @@
       <input id="bloco" type="text" placeholder="Ex.: A">
       <label for="sala">Sala</label>
       <input id="sala" type="text" placeholder="Ex.: 101">
+      <div id="localStatus" class="aviso hidden"></div>
       <div class="foot">
         <button class="btn-sec" onclick="mostrar('tela-login')">Voltar</button>
         <button class="btn-pri" onclick="irParaTipo()">Avançar</button>
@@ -138,12 +164,13 @@
       <h2 style="margin:0 0 4px;font-size:18px">Item sem patrimônio</h2>
       <label for="nomeSem">Nome do item</label>
       <input id="nomeSem" type="text" placeholder="Ex.: Cadeira giratória">
-      <label>Foto</label>
+      <label for="fotoSem">Foto</label>
       <input id="fotoSem" type="file" accept="image/*" capture="environment">
       <div class="preview hidden" id="previewSem"><img id="imgSem" alt="Prévia"></div>
+      <div id="semStatus" class="aviso hidden"></div>
       <div class="foot">
         <button class="btn-sec" onclick="mostrar('tela-tipo')">Voltar</button>
-        <button class="btn-pri" onclick="salvarSem()">Adicionar item</button>
+        <button class="btn-pri" id="btnSalvarSem" onclick="salvarSem()">Adicionar item</button>
       </div>
     </div>
   </section>
@@ -163,15 +190,31 @@
 
       <div id="painel-qr" class="hidden">
         <div id="reader"></div>
+        <div id="qrStatus" class="aviso hidden"></div>
         <div class="foot">
           <button class="btn-sec" onclick="pararScanner()">Parar leitura</button>
         </div>
       </div>
 
       <div id="painel-ocr" class="hidden">
-        <label>Foto do número</label>
+        <label for="fotoOCR">Foto do número</label>
         <input id="fotoOCR" type="file" accept="image/*" capture="environment">
+
+        <div id="ocrViewer" class="ocr-viewer hidden">
+          <div class="ocr-canvas-wrap">
+            <canvas id="ocrCanvas"></canvas>
+          </div>
+          <p class="ocr-hint">Arraste sobre a imagem para selecionar onde está o número ou toque em ampliar.</p>
+          <div class="ocr-actions">
+            <button type="button" class="btn-pri btn-sm" id="btnOcrArea" onclick="lerAreaSelecionada()" disabled>Ler área selecionada</button>
+            <button type="button" class="btn-sec btn-sm" onclick="lerImagemInteira()">Ler imagem inteira</button>
+            <button type="button" class="btn-sec btn-sm" onclick="abrirModalOCR()">🔍 Ampliar para selecionar</button>
+            <button type="button" class="btn-sec btn-sm" onclick="enviarParaIAAparelho()">✨ Google Lens / IA do aparelho</button>
+          </div>
+        </div>
+
         <div id="ocrStatus" class="aviso hidden"></div>
+        <div id="ocrCandidatos" class="chips hidden"></div>
       </div>
 
       <label for="gestora">Gestora</label>
@@ -179,15 +222,19 @@
       <datalist id="listaGestoras"></datalist>
 
       <label for="patrimonio">Número do patrimônio</label>
-      <input id="patrimonio" type="text" inputmode="numeric" placeholder="Ex.: 123456">
+      <div class="row">
+        <input id="patrimonio" type="text" inputmode="numeric" placeholder="Ex.: 123456" style="flex:3">
+        <button type="button" class="btn-sec btn-sm" onclick="colarPatrimonio()" style="flex:1;white-space:nowrap">📋 Colar</button>
+      </div>
 
       <label for="fotoCom">Foto (opcional)</label>
       <input id="fotoCom" type="file" accept="image/*" capture="environment">
       <div class="preview hidden" id="previewCom"><img id="imgCom" alt="Prévia"></div>
 
+      <div id="comStatus" class="aviso hidden"></div>
       <div class="foot">
         <button class="btn-sec" onclick="mostrar('tela-tipo')">Voltar</button>
-        <button class="btn-pri" onclick="salvarCom()">Adicionar item</button>
+        <button class="btn-pri" id="btnSalvarCom" onclick="salvarCom()">Adicionar item</button>
       </div>
     </div>
   </section>
@@ -201,13 +248,35 @@
         <button class="btn-sec" onclick="mostrar('tela-tipo')">Voltar</button>
         <button class="btn-pri" onclick="mostrar('tela-tipo')">Cadastrar mais</button>
       </div>
-      <div class="foot">
-        <button class="btn-danger" onclick="limparTudo()">Limpar inventário</button>
+      <div class="foot" id="limparBox">
+        <button class="btn-danger" onclick="pedirLimparTudo()">Limpar inventário</button>
+      </div>
+      <div class="foot hidden" id="confirmarLimparBox">
+        <button class="btn-sec" onclick="cancelarLimparTudo()">Cancelar</button>
+        <button class="btn-danger" onclick="confirmarLimparTudo()">Confirmar limpeza</button>
       </div>
     </div>
   </section>
 
 </main>
+
+<!-- MODAL AMPLIADO PARA SELEÇÃO DE ÁREA OCR -->
+<div id="modal-ocr" class="modal-ocr hidden">
+  <div class="modal-ocr-head">
+    <h3>Selecione a área do número</h3>
+    <button type="button" class="btn-sec btn-sm" style="width:auto" onclick="fecharModalOCR()">Fechar</button>
+  </div>
+  <div class="modal-ocr-body">
+    <div class="ocr-canvas-wrap">
+      <canvas id="ocrModalCanvas"></canvas>
+    </div>
+  </div>
+  <div class="modal-ocr-foot">
+    <button type="button" class="btn-sec" onclick="limparSelecaoOCR()">Limpar</button>
+    <button type="button" class="btn-sec" onclick="enviarParaIAAparelho()">✨ Lens / IA</button>
+    <button type="button" class="btn-pri" id="btnModalLerArea" onclick="lerAreaModal()">Ler área</button>
+  </div>
+</div>
 
 <!-- Libs -->
 <script src="https://unpkg.com/html5-qrcode@2.3.8/html5-qrcode.min.js"></script>
@@ -215,10 +284,73 @@
 <script src="https://cdn.jsdelivr.net/npm/tesseract.js@5.1.0/dist/tesseract.min.js"></script>
 
 <script>
-/* ============ STORAGE KEYS ============ */
+/* ============ STORAGE KEYS & INDEXEDDB ============ */
 const STORAGE_ITENS      = 'inventario.itens';
 const STORAGE_GESTORAS   = 'inventario.gestoras';
 const STORAGE_CONTADORES = 'inventario.contadores';
+
+const DB_NAME = 'inventario_db';
+const DB_STORE = 'kv';
+
+function abrirDB() {
+  return new Promise((resolve, reject) => {
+    if (!('indexedDB' in window)) return reject(new Error('No IndexedDB'));
+    const req = indexedDB.open(DB_NAME, 1);
+    req.onupgradeneeded = () => {
+      const db = req.result;
+      if (!db.objectStoreNames.contains(DB_STORE)) {
+        db.createObjectStore(DB_STORE);
+      }
+    };
+    req.onsuccess = () => resolve(req.result);
+    req.onerror = () => reject(req.error);
+  });
+}
+
+async function dbGet(key) {
+  try {
+    const db = await abrirDB();
+    return await new Promise((resolve, reject) => {
+      const tx = db.transaction(DB_STORE, 'readonly');
+      const req = tx.objectStore(DB_STORE).get(key);
+      req.onsuccess = () => resolve(req.result);
+      req.onerror = () => reject(req.error);
+    });
+  } catch {
+    return null;
+  }
+}
+
+async function dbSet(key, val) {
+  try {
+    const db = await abrirDB();
+    return await new Promise((resolve, reject) => {
+      const tx = db.transaction(DB_STORE, 'readwrite');
+      tx.objectStore(DB_STORE).put(val, key);
+      tx.oncomplete = () => resolve(true);
+      tx.onerror = () => reject(tx.error);
+    });
+  } catch {
+    return false;
+  }
+}
+
+function carregarJSONLocal(key, fallback) {
+  try {
+    return JSON.parse(localStorage.getItem(key) || JSON.stringify(fallback));
+  } catch {
+    return fallback;
+  }
+}
+
+function salvarJSONLocal(key, val) {
+  try {
+    localStorage.setItem(key, JSON.stringify(val));
+    return true;
+  } catch {
+    return false;
+  }
+}
 
 /* ============ ESTADO ============ */
 const state = {
@@ -226,16 +358,43 @@ const state = {
   matricula: '',
   bloco: '',
   sala: '',
-  itens: JSON.parse(localStorage.getItem(STORAGE_ITENS) || '[]'),
-  contadores: JSON.parse(localStorage.getItem(STORAGE_CONTADORES) || '{}'),
+  itens: carregarJSONLocal(STORAGE_ITENS, []),
+  contadores: carregarJSONLocal(STORAGE_CONTADORES, {}),
   metodo: null
 };
 
 let scanner = null;
 let imagemAtual = { sem: null, com: null };
+let pendenteFoto = { sem: null, com: null };
+
+async function inicializarArmazenamento() {
+  const saved = await dbGet(STORAGE_ITENS);
+  if (Array.isArray(saved) && saved.length > 0) {
+    state.itens = saved;
+  } else if (state.itens.length > 0) {
+    await dbSet(STORAGE_ITENS, state.itens);
+  }
+  atualizaHeader();
+}
+
+/* ============ AVISOS INLINE ============ */
+function mostrarAviso(elId, msg, tipo) {
+  const el = document.getElementById(elId);
+  if (!el) return;
+  if (!msg) {
+    el.classList.add('hidden');
+    el.textContent = '';
+    return;
+  }
+  el.classList.remove('hidden', 'ok', 'err');
+  if (tipo === 'ok') el.classList.add('ok');
+  if (tipo === 'err') el.classList.add('err');
+  el.textContent = msg;
+}
 
 /* ============ NAVEGAÇÃO ============ */
 function mostrar(id) {
+  if (id !== 'tela-com') pararScanner();
   document.querySelectorAll('.screen').forEach(s => s.classList.remove('active'));
   document.getElementById(id).classList.add('active');
   window.scrollTo({ top: 0, behavior: 'smooth' });
@@ -256,54 +415,77 @@ function atualizaHeader() {
 function irParaLocal() {
   const u = document.getElementById('usuario').value.trim();
   const m = document.getElementById('matricula').value.trim();
-  if (!u || !m) { alert('Preencha usuário e matrícula.'); return; }
+  if (!u || !m) {
+    mostrarAviso('loginStatus', 'Preencha usuário e matrícula.', 'err');
+    return;
+  }
+  mostrarAviso('loginStatus', '');
   state.usuario = u; state.matricula = m;
   mostrar('tela-local');
 }
 function irParaTipo() {
   const b = document.getElementById('bloco').value.trim();
   const s = document.getElementById('sala').value.trim();
-  if (!b || !s) { alert('Preencha Bloco e Sala.'); return; }
+  if (!b || !s) {
+    mostrarAviso('localStatus', 'Preencha Bloco e Sala.', 'err');
+    return;
+  }
+  mostrarAviso('localStatus', '');
   state.bloco = b; state.sala = s;
+  mostrarAviso('exportStatus', '');
   mostrar('tela-tipo');
 }
 function irParaSem() {
   document.getElementById('nomeSem').value = '';
   document.getElementById('fotoSem').value = '';
   document.getElementById('previewSem').classList.add('hidden');
+  mostrarAviso('semStatus', '');
   imagemAtual.sem = null;
+  pendenteFoto.sem = null;
   mostrar('tela-sem');
 }
 function irParaCom() {
   document.getElementById('gestora').value = '';
   document.getElementById('patrimonio').value = '';
   document.getElementById('fotoCom').value = '';
+  document.getElementById('fotoOCR').value = '';
   document.getElementById('previewCom').classList.add('hidden');
-  document.getElementById('ocrStatus').classList.add('hidden');
+  document.getElementById('ocrViewer').classList.add('hidden');
+  document.getElementById('ocrCandidatos').classList.add('hidden');
+  mostrarAviso('ocrStatus', '');
+  mostrarAviso('comStatus', '');
+  mostrarAviso('qrStatus', '');
   imagemAtual.com = null;
+  pendenteFoto.com = null;
+  resetarEstadoOCR();
   setMetodo(null);
   carregarGestoras();
   mostrar('tela-com');
 }
 function irParaLista() {
-  if (!state.bloco || !state.sala) { alert('Inicie o inventário primeiro.'); return; }
+  if (!state.bloco || !state.sala) {
+    mostrarAviso('loginStatus', 'Inicie o inventário primeiro (usuário, bloco e sala).', 'err');
+    mostrarAviso('localStatus', 'Inicie o inventário primeiro (bloco e sala).', 'err');
+    return;
+  }
+  cancelarLimparTudo();
   renderizarLista();
   mostrar('tela-lista');
 }
 
 /* ============ GESTORAS ============ */
 function carregarGestoras() {
-  const gestoras = JSON.parse(localStorage.getItem(STORAGE_GESTORAS) || '[]');
+  const gestoras = carregarJSONLocal(STORAGE_GESTORAS, []);
   const dl = document.getElementById('listaGestoras');
   dl.innerHTML = gestoras.map(g => `<option value="${escapeHtml(g)}"></option>`).join('');
 }
 function salvarGestora(nome) {
   if (!nome) return;
-  const gestoras = JSON.parse(localStorage.getItem(STORAGE_GESTORAS) || '[]');
+  const gestoras = carregarJSONLocal(STORAGE_GESTORAS, []);
   if (!gestoras.some(g => g.toLowerCase() === nome.toLowerCase())) {
     gestoras.push(nome);
     gestoras.sort((a,b) => a.localeCompare(b, 'pt-BR'));
-    localStorage.setItem(STORAGE_GESTORAS, JSON.stringify(gestoras));
+    salvarJSONLocal(STORAGE_GESTORAS, gestoras);
   }
 }
 
@@ -321,8 +503,13 @@ function setMetodo(m) {
 }
 
 async function iniciarScanner() {
-  pararScanner();
+  await pararScanner();
+  mostrarAviso('qrStatus', '');
   try {
+    if (typeof Html5Qrcode === 'undefined') {
+      mostrarAviso('qrStatus', 'Leitor de câmera indisponível offline sem cache prévio. Use OCR ou Manual.', 'err');
+      return;
+    }
     scanner = new Html5Qrcode('reader');
     await scanner.start(
       { facingMode: 'environment' },
@@ -335,6 +522,7 @@ async function iniciarScanner() {
     );
   } catch (e) {
     console.warn('Scanner indisponível:', e);
+    mostrarAviso('qrStatus', 'Não foi possível acessar a câmera. Verifique as permissões ou use Manual / OCR.', 'err');
   }
 }
 async function pararScanner() {
@@ -343,29 +531,344 @@ async function pararScanner() {
   scanner = null;
 }
 
+/* ============ OCR COM IA + SELEÇÃO DE ÁREA + FALLBACK OFFLINE ============ */
+const ocrState = {
+  image: null,        // HTMLImageElement carregado
+  dataUrl: null,      // DataURL comprimido
+  selection: null,    // { x, y, w, h } normalizado [0..1]
+  dragging: false,
+  startPt: null
+};
+
+function resetarEstadoOCR() {
+  ocrState.image = null;
+  ocrState.dataUrl = null;
+  ocrState.selection = null;
+  ocrState.dragging = false;
+  ocrState.startPt = null;
+  const btnArea = document.getElementById('btnOcrArea');
+  if (btnArea) btnArea.disabled = true;
+}
+
+function carregarImagemDeDataURL(dataUrl) {
+  return new Promise((resolve, reject) => {
+    const img = new Image();
+    img.onload = () => resolve(img);
+    img.onerror = reject;
+    img.src = dataUrl;
+  });
+}
+
+function desenharCanvasOCR(canvas) {
+  if (!canvas || !ocrState.image) return;
+  const img = ocrState.image;
+  const maxW = 900;
+  const scale = img.naturalWidth > maxW ? maxW / img.naturalWidth : 1;
+  canvas.width = Math.round(img.naturalWidth * scale);
+  canvas.height = Math.round(img.naturalHeight * scale);
+  const ctx = canvas.getContext('2d');
+  ctx.clearRect(0, 0, canvas.width, canvas.height);
+  ctx.drawImage(img, 0, 0, canvas.width, canvas.height);
+
+  const sel = ocrState.selection;
+  if (sel && sel.w > 0.01 && sel.h > 0.01) {
+    const rx = sel.x * canvas.width;
+    const ry = sel.y * canvas.height;
+    const rw = sel.w * canvas.width;
+    const rh = sel.h * canvas.height;
+
+    ctx.fillStyle = 'rgba(0, 0, 0, 0.45)';
+    ctx.fillRect(0, 0, canvas.width, ry);
+    ctx.fillRect(0, ry + rh, canvas.width, canvas.height - (ry + rh));
+    ctx.fillRect(0, ry, rx, rh);
+    ctx.fillRect(rx + rw, ry, canvas.width - (rx + rw), rh);
+
+    ctx.strokeStyle = '#3b82f6';
+    ctx.lineWidth = Math.max(2, Math.round(canvas.width / 220));
+    ctx.strokeRect(rx, ry, rw, rh);
+  }
+}
+
+function atualizarTodosCanvasOCR() {
+  desenharCanvasOCR(document.getElementById('ocrCanvas'));
+  if (!document.getElementById('modal-ocr').classList.contains('hidden')) {
+    desenharCanvasOCR(document.getElementById('ocrModalCanvas'));
+  }
+  const temSel = Boolean(ocrState.selection && ocrState.selection.w > 0.02 && ocrState.selection.h > 0.02);
+  document.getElementById('btnOcrArea').disabled = !temSel;
+  document.getElementById('btnModalLerArea').disabled = !temSel;
+}
+
+function vincularInteracaoCanvas(canvas) {
+  const getNormPoint = (ev) => {
+    const rect = canvas.getBoundingClientRect();
+    const clientX = ev.touches ? ev.touches[0].clientX : ev.clientX;
+    const clientY = ev.touches ? ev.touches[0].clientY : ev.clientY;
+    const x = Math.max(0, Math.min(1, (clientX - rect.left) / rect.width));
+    const y = Math.max(0, Math.min(1, (clientY - rect.top) / rect.height));
+    return { x, y };
+  };
+
+  const iniciar = (ev) => {
+    if (!ocrState.image) return;
+    ev.preventDefault();
+    ocrState.dragging = true;
+    ocrState.startPt = getNormPoint(ev);
+    ocrState.selection = { x: ocrState.startPt.x, y: ocrState.startPt.y, w: 0, h: 0 };
+    atualizarTodosCanvasOCR();
+  };
+
+  const mover = (ev) => {
+    if (!ocrState.dragging || !ocrState.startPt) return;
+    ev.preventDefault();
+    const pt = getNormPoint(ev);
+    const x = Math.min(ocrState.startPt.x, pt.x);
+    const y = Math.min(ocrState.startPt.y, pt.y);
+    const w = Math.abs(pt.x - ocrState.startPt.x);
+    const h = Math.abs(pt.y - ocrState.startPt.y);
+    ocrState.selection = { x, y, w, h };
+    atualizarTodosCanvasOCR();
+  };
+
+  const finalizar = () => {
+    if (!ocrState.dragging) return;
+    ocrState.dragging = false;
+    if (ocrState.selection && (ocrState.selection.w < 0.02 || ocrState.selection.h < 0.02)) {
+      ocrState.selection = null;
+    }
+    atualizarTodosCanvasOCR();
+  };
+
+  canvas.addEventListener('mousedown', iniciar);
+  window.addEventListener('mousemove', mover);
+  window.addEventListener('mouseup', finalizar);
+
+  canvas.addEventListener('touchstart', iniciar, { passive: false });
+  canvas.addEventListener('touchmove', mover, { passive: false });
+  window.addEventListener('touchend', finalizar);
+}
+
+vincularInteracaoCanvas(document.getElementById('ocrCanvas'));
+vincularInteracaoCanvas(document.getElementById('ocrModalCanvas'));
+
+function abrirModalOCR() {
+  if (!ocrState.image) return;
+  document.getElementById('modal-ocr').classList.remove('hidden');
+  atualizarTodosCanvasOCR();
+}
+function fecharModalOCR() {
+  document.getElementById('modal-ocr').classList.add('hidden');
+  atualizarTodosCanvasOCR();
+}
+function limparSelecaoOCR() {
+  ocrState.selection = null;
+  atualizarTodosCanvasOCR();
+}
+async function lerAreaModal() {
+  fecharModalOCR();
+  await lerAreaSelecionada();
+}
+
+function recortarSelecaoDataURL() {
+  if (!ocrState.image || !ocrState.selection) return ocrState.dataUrl;
+  const img = ocrState.image;
+  const sel = ocrState.selection;
+  const sx = Math.max(0, Math.floor(sel.x * img.naturalWidth));
+  const sy = Math.max(0, Math.floor(sel.y * img.naturalHeight));
+  const sw = Math.max(10, Math.floor(sel.w * img.naturalWidth));
+  const sh = Math.max(10, Math.floor(sel.h * img.naturalHeight));
+
+  const c = document.createElement('canvas');
+  c.width = sw;
+  c.height = sh;
+  const ctx = c.getContext('2d');
+  ctx.drawImage(img, sx, sy, sw, sh, 0, 0, sw, sh);
+  return c.toDataURL('image/jpeg', 0.92);
+}
+
+function renderizarCandidatosOCR(candidates, gestoraDetectada) {
+  const box = document.getElementById('ocrCandidatos');
+  const patInput = document.getElementById('patrimonio');
+  const gestInput = document.getElementById('gestora');
+
+  if (!candidates.length && !gestoraDetectada) {
+    box.classList.add('hidden');
+    box.innerHTML = '';
+    return;
+  }
+
+  const botoes = candidates.map((c, idx) => {
+    const ativo = patInput.value.trim() === c.number ? ' ativo' : '';
+    return `<button type="button" class="chip${ativo}" data-num="${escapeHtml(c.number)}" onclick="selecionarNumeroOCR(this)">
+      ${escapeHtml(c.number)}
+      <small>${escapeHtml(c.label || (idx === 0 ? 'Principal' : 'Opção'))}</small>
+    </button>`;
+  });
+
+  if (gestoraDetectada) {
+    botoes.push(`<button type="button" class="chip" onclick="aplicarGestoraOCR('${escapeHtml(gestoraDetectada)}')">
+      Gestora: ${escapeHtml(gestoraDetectada)}
+      <small>Toque para preencher</small>
+    </button>`);
+    if (!gestInput.value.trim()) {
+      gestInput.value = gestoraDetectada;
+    }
+  }
+
+  box.innerHTML = botoes.join('');
+  box.classList.remove('hidden');
+}
+
+function selecionarNumeroOCR(btn) {
+  const num = btn.getAttribute('data-num') || '';
+  document.getElementById('patrimonio').value = num;
+  document.querySelectorAll('#ocrCandidatos .chip[data-num]').forEach(el => {
+    el.classList.toggle('ativo', el === btn);
+  });
+}
+
+function aplicarGestoraOCR(nome) {
+  document.getElementById('gestora').value = nome;
+}
+
+async function preProcessarParaOCR(imageDataUrl) {
+  try {
+    const img = await carregarImagemDeDataURL(imageDataUrl);
+    const minW = 700;
+    const scale = img.naturalWidth < minW ? minW / img.naturalWidth : 1;
+    const w = Math.round(img.naturalWidth * scale);
+    const h = Math.round(img.naturalHeight * scale);
+    const canvas = document.createElement('canvas');
+    canvas.width = w;
+    canvas.height = h;
+    const ctx = canvas.getContext('2d');
+    ctx.drawImage(img, 0, 0, w, h);
+
+    // Converte para escala de cinza e aumenta contraste para facilitar leitura de plaquetas
+    const imgData = ctx.getImageData(0, 0, w, h);
+    const d = imgData.data;
+    let min = 255, max = 0;
+    for (let i = 0; i < d.length; i += 4) {
+      const gray = 0.299 * d[i] + 0.587 * d[i + 1] + 0.114 * d[i + 2];
+      if (gray < min) min = gray;
+      if (gray > max) max = gray;
+    }
+    const range = Math.max(1, max - min);
+    for (let i = 0; i < d.length; i += 4) {
+      const gray = 0.299 * d[i] + 0.587 * d[i + 1] + 0.114 * d[i + 2];
+      const norm = Math.min(255, Math.max(0, Math.round(((gray - min) / range) * 255)));
+      d[i] = d[i + 1] = d[i + 2] = norm;
+    }
+    ctx.putImageData(imgData, 0, 0);
+    return canvas.toDataURL('image/png');
+  } catch {
+    return imageDataUrl;
+  }
+}
+
+async function dataURLParaFile(dataUrl, filename) {
+  const res = await fetch(dataUrl);
+  const blob = await res.blob();
+  return new File([blob], filename, { type: blob.type || 'image/jpeg' });
+}
+
+async function enviarParaIAAparelho() {
+  if (!ocrState.dataUrl) return;
+  const temSel = Boolean(ocrState.selection && ocrState.selection.w > 0.02 && ocrState.selection.h > 0.02);
+  const imgParaEnviar = temSel ? recortarSelecaoDataURL() : ocrState.dataUrl;
+  try {
+    const file = await dataURLParaFile(imgParaEnviar, 'patrimonio_ocr.jpg');
+    if (navigator.canShare && navigator.canShare({ files: [file] })) {
+      await navigator.share({
+        files: [file],
+        title: 'Ler número de patrimônio',
+        text: 'Selecione Google Lens ou sua IA para copiar o número.'
+      });
+      mostrarAviso('ocrStatus', 'Imagem enviada! Copie o número no seu app (Google Lens/IA) e toque em "Colar".', 'ok');
+      return;
+    }
+  } catch (e) {
+    if (e && e.name === 'AbortError') return;
+  }
+  mostrarAviso('ocrStatus', 'Compartilhamento direto indisponível neste navegador. Selecione a área na imagem acima para leitura local.');
+}
+
+async function colarPatrimonio() {
+  try {
+    const texto = await navigator.clipboard.readText();
+    const limpo = String(texto || '').trim();
+    if (!limpo) {
+      mostrarAviso('comStatus', 'Área de transferência vazia.');
+      return;
+    }
+    const digitos = (limpo.match(/\d{2,}/g) || []).join('');
+    document.getElementById('patrimonio').value = digitos || limpo;
+    mostrarAviso('comStatus', 'Número colado!', 'ok');
+  } catch {
+    document.getElementById('patrimonio').focus();
+    mostrarAviso('comStatus', 'Toque e segure no campo "Número do patrimônio" para colar.');
+  }
+}
+
+async function executarOCR(imageDataUrl) {
+  const box = document.getElementById('ocrCandidatos');
+  box.classList.add('hidden');
+  box.innerHTML = '';
+
+  mostrarAviso('ocrStatus', 'Processando leitura local no aparelho...');
+  try {
+    if (typeof Tesseract === 'undefined') {
+      mostrarAviso('ocrStatus', 'OCR local indisponível sem cache prévio. Use "Google Lens / IA do aparelho" ou digite manualmente.', 'err');
+      return;
+    }
+    const processada = await preProcessarParaOCR(imageDataUrl);
+    const { data: { text } } = await Tesseract.recognize(processada, 'eng');
+    const encontrados = Array.from(new Set(text.match(/\d{2,}/g) || []));
+    if (encontrados.length > 0) {
+      const ordenado = [...encontrados].sort((a, b) => b.length - a.length);
+      const candidates = ordenado.map((n, i) => ({ number: n, label: i === 0 ? 'Mais provável' : 'Detectado' }));
+      document.getElementById('patrimonio').value = candidates[0].number;
+      renderizarCandidatosOCR(candidates, '');
+      const msgExtra = candidates.length > 1 ? ' (toque abaixo para escolher outro)' : '';
+      mostrarAviso('ocrStatus', 'Número detectado: ' + candidates[0].number + msgExtra, 'ok');
+    } else {
+      mostrarAviso('ocrStatus', 'Não foi possível identificar números. Selecione exatamente a área do número ou use "Google Lens / IA do aparelho".');
+    }
+  } catch (e) {
+    mostrarAviso('ocrStatus', 'Falha na leitura local. Selecione a área na imagem ou use "Google Lens / IA do aparelho".', 'err');
+  }
+}
+
+async function lerAreaSelecionada() {
+  if (!ocrState.image || !ocrState.selection) return;
+  const cropped = recortarSelecaoDataURL();
+  await executarOCR(cropped);
+}
+
+async function lerImagemInteira() {
+  if (!ocrState.dataUrl) return;
+  await executarOCR(ocrState.dataUrl);
+}
+
 document.getElementById('fotoOCR').addEventListener('change', async (ev) => {
   const file = ev.target.files[0];
   if (!file) return;
-  const st = document.getElementById('ocrStatus');
-  st.classList.remove('hidden');
-  st.classList.remove('ok');
-  st.textContent = 'Processando OCR...';
+  mostrarAviso('ocrStatus', 'Carregando imagem...');
   try {
-    const { data: { text } } = await Tesseract.recognize(file, 'eng');
-    const digitos = (text.match(/\d{3,}/g) || []).join('');
-    if (digitos) {
-      document.getElementById('patrimonio').value = digitos;
-      st.classList.add('ok');
-      st.textContent = 'Número detectado: ' + digitos;
-    } else {
-      st.textContent = 'Não foi possível identificar números. Digite manualmente.';
-    }
+    const dataUrl = await lerEComprimirImagem(file, 1400, 0.85);
+    const img = await carregarImagemDeDataURL(dataUrl);
+    ocrState.dataUrl = dataUrl;
+    ocrState.image = img;
+    ocrState.selection = null;
+    document.getElementById('ocrViewer').classList.remove('hidden');
+    atualizarTodosCanvasOCR();
+    await executarOCR(dataUrl);
   } catch (e) {
-    st.textContent = 'Falha no OCR. Digite manualmente.';
+    mostrarAviso('ocrStatus', 'Não foi possível abrir a imagem.', 'err');
   }
 });
 
-/* ============ FOTOS ============ */
+/* ============ FOTOS COM COMPRESSÃO ============ */
 function lerArquivoComoDataURL(file) {
   return new Promise((resolve, reject) => {
     const r = new FileReader();
@@ -375,16 +878,51 @@ function lerArquivoComoDataURL(file) {
   });
 }
 
+async function lerEComprimirImagem(file, maxDim = 1280, quality = 0.8) {
+  const rawUrl = await lerArquivoComoDataURL(file);
+  try {
+    const img = await carregarImagemDeDataURL(rawUrl);
+    let w = img.naturalWidth;
+    let h = img.naturalHeight;
+    if (w > maxDim || h > maxDim) {
+      if (w >= h) {
+        h = Math.round((h * maxDim) / w);
+        w = maxDim;
+      } else {
+        w = Math.round((w * maxDim) / h);
+        h = maxDim;
+      }
+    }
+    const canvas = document.createElement('canvas');
+    canvas.width = w;
+    canvas.height = h;
+    const ctx = canvas.getContext('2d');
+    ctx.drawImage(img, 0, 0, w, h);
+    return canvas.toDataURL('image/jpeg', quality);
+  } catch {
+    return rawUrl;
+  }
+}
+
 document.getElementById('fotoSem').addEventListener('change', async (ev) => {
   const f = ev.target.files[0]; if (!f) return;
-  imagemAtual.sem = await lerArquivoComoDataURL(f);
-  document.getElementById('imgSem').src = imagemAtual.sem;
+  const p = lerEComprimirImagem(f);
+  pendenteFoto.sem = p;
+  const dataUrl = await p;
+  if (pendenteFoto.sem === p) pendenteFoto.sem = null;
+  imagemAtual.sem = dataUrl;
+  document.getElementById('imgSem').src = dataUrl;
   document.getElementById('previewSem').classList.remove('hidden');
 });
+
 document.getElementById('fotoCom').addEventListener('change', async (ev) => {
   const f = ev.target.files[0]; if (!f) return;
-  imagemAtual.com = await lerArquivoComoDataURL(f);
-  document.getElementById('imgCom').src = imagemAtual.com;
+  const p = lerEComprimirImagem(f);
+  pendenteFoto.com = p;
+  const dataUrl = await p;
+  if (pendenteFoto.com === p) pendenteFoto.com = null;
+  imagemAtual.com = dataUrl;
+  document.getElementById('imgCom').src = dataUrl;
   document.getElementById('previewCom').classList.remove('hidden');
 });
 
@@ -415,7 +953,7 @@ function proximoNumero() {
   const atual = state.contadores[chave] || 0;
   const proximo = atual + 1;
   state.contadores[chave] = proximo;
-  localStorage.setItem(STORAGE_CONTADORES, JSON.stringify(state.contadores));
+  salvarJSONLocal(STORAGE_CONTADORES, state.contadores);
   return proximo;
 }
 
@@ -430,43 +968,81 @@ function gerarNomeImagem(dataUrl) {
 /* ============ SALVAR ITENS ============ */
 function proximoId() { return Date.now().toString(36) + Math.random().toString(36).slice(2,6); }
 
-function salvarSem() {
-  const nome = document.getElementById('nomeSem').value.trim();
-  if (!nome) { alert('Informe o nome do item.'); return; }
-  const id = proximoId();
-  const filename = imagemAtual.sem ? gerarNomeImagem(imagemAtual.sem) : '';
-  state.itens.push({
-    id, tipo: 'sem', gestora: '', patrimonio: '', nome,
-    imagem: imagemAtual.sem, filename
-  });
-  persistir();
-  mostrar('tela-tipo');
+async function salvarSem() {
+  const btn = document.getElementById('btnSalvarSem');
+  btn.disabled = true;
+  try {
+    if (pendenteFoto.sem) {
+      imagemAtual.sem = await pendenteFoto.sem;
+      pendenteFoto.sem = null;
+    }
+    const nome = document.getElementById('nomeSem').value.trim();
+    if (!nome) {
+      mostrarAviso('semStatus', 'Informe o nome do item.', 'err');
+      document.getElementById('nomeSem').focus();
+      return;
+    }
+    mostrarAviso('semStatus', '');
+    const id = proximoId();
+    const filename = imagemAtual.sem ? gerarNomeImagem(imagemAtual.sem) : '';
+    state.itens.push({
+      id, tipo: 'sem', gestora: '', patrimonio: '', nome,
+      imagem: imagemAtual.sem, filename
+    });
+    await persistir();
+    mostrar('tela-tipo');
+    setStatusExport('Item sem patrimônio adicionado!', true);
+  } finally {
+    btn.disabled = false;
+  }
 }
 
-function salvarCom() {
-  const gestora = document.getElementById('gestora').value.trim();
-  const patrimonio = document.getElementById('patrimonio').value.trim();
-  if (!gestora) { alert('Informe a Gestora.'); return; }
-  if (!patrimonio) { alert('Informe o Número do Patrimônio.'); return; }
-  salvarGestora(gestora);
-  const id = proximoId();
-  const filename = imagemAtual.com ? gerarNomeImagem(imagemAtual.com) : '';
-  state.itens.push({
-    id, tipo: 'com', gestora, patrimonio, nome: '',
-    imagem: imagemAtual.com, filename
-  });
-  persistir();
-  mostrar('tela-tipo');
+async function salvarCom() {
+  const btn = document.getElementById('btnSalvarCom');
+  btn.disabled = true;
+  try {
+    if (pendenteFoto.com) {
+      imagemAtual.com = await pendenteFoto.com;
+      pendenteFoto.com = null;
+    }
+    const gestora = document.getElementById('gestora').value.trim();
+    const patrimonio = document.getElementById('patrimonio').value.trim();
+    if (!gestora) {
+      mostrarAviso('comStatus', 'Informe a Gestora.', 'err');
+      document.getElementById('gestora').focus();
+      return;
+    }
+    if (!patrimonio) {
+      mostrarAviso('comStatus', 'Informe o Número do Patrimônio.', 'err');
+      document.getElementById('patrimonio').focus();
+      return;
+    }
+    mostrarAviso('comStatus', '');
+    salvarGestora(gestora);
+    const id = proximoId();
+    const filename = imagemAtual.com ? gerarNomeImagem(imagemAtual.com) : '';
+    state.itens.push({
+      id, tipo: 'com', gestora, patrimonio, nome: '',
+      imagem: imagemAtual.com, filename
+    });
+    await persistir();
+    mostrar('tela-tipo');
+    setStatusExport('Item com patrimônio adicionado!', true);
+  } finally {
+    btn.disabled = false;
+  }
 }
 
-function removerItem(id) {
+async function removerItem(id) {
   state.itens = state.itens.filter(i => i.id !== id);
-  persistir();
+  await persistir();
   renderizarLista();
 }
 
-function persistir() {
-  localStorage.setItem(STORAGE_ITENS, JSON.stringify(state.itens));
+async function persistir() {
+  await dbSet(STORAGE_ITENS, state.itens);
+  // Tenta espelhar em localStorage sem nunca quebrar se exceder a cota
+  salvarJSONLocal(STORAGE_ITENS, state.itens);
   atualizaHeader();
 }
 
@@ -498,12 +1074,21 @@ function renderizarLista() {
   }).join('');
 }
 
-function limparTudo() {
-  if (!confirm('Remover todos os itens do inventário?')) return;
+function pedirLimparTudo() {
+  if (!state.itens.length) return;
+  document.getElementById('limparBox').classList.add('hidden');
+  document.getElementById('confirmarLimparBox').classList.remove('hidden');
+}
+function cancelarLimparTudo() {
+  document.getElementById('limparBox').classList.remove('hidden');
+  document.getElementById('confirmarLimparBox').classList.add('hidden');
+}
+async function confirmarLimparTudo() {
   state.itens = [];
   state.contadores = {};
-  localStorage.setItem(STORAGE_CONTADORES, '{}');
-  persistir();
+  salvarJSONLocal(STORAGE_CONTADORES, {});
+  await persistir();
+  cancelarLimparTudo();
   renderizarLista();
 }
 
@@ -533,7 +1118,7 @@ function nomeArquivo(ext) {
 function setStatusExport(msg, ok) {
   const st = document.getElementById('exportStatus');
   if (!st) return;
-  st.classList.remove('hidden');
+  st.classList.remove('hidden', 'err');
   st.classList.toggle('ok', !!ok);
   st.textContent = msg;
 }
@@ -554,7 +1139,10 @@ async function compartilharOuBaixar(blob, filename) {
 }
 
 async function exportar() {
-  if (!state.itens.length) { alert('Nenhum item para exportar.'); return; }
+  if (!state.itens.length) {
+    setStatusExport('Nenhum item para exportar.', false);
+    return;
+  }
   setStatusExport('Gerando CSV...');
   const csv = gerarCSV();
   const blob = new Blob([csv], { type: 'text/csv;charset=utf-8;' });
@@ -563,7 +1151,14 @@ async function exportar() {
 }
 
 async function exportarZip() {
-  if (!state.itens.length) { alert('Nenhum item para exportar.'); return; }
+  if (!state.itens.length) {
+    setStatusExport('Nenhum item para exportar.', false);
+    return;
+  }
+  if (typeof JSZip === 'undefined') {
+    setStatusExport('Biblioteca ZIP indisponível offline. Exporte em CSV.', false);
+    return;
+  }
   setStatusExport('Gerando ZIP...');
   const zip = new JSZip();
   zip.file('inventario.csv', gerarCSV());
@@ -586,13 +1181,34 @@ function escapeHtml(s) {
   }[c]));
 }
 
-/* ============ SERVICE WORKER ============ */
+/* ============ SERVICE WORKER & ATUALIZAÇÃO AUTOMÁTICA ============ */
 if ('serviceWorker' in navigator) {
+  let recarregando = false;
+  navigator.serviceWorker.addEventListener('controllerchange', () => {
+    if (recarregando) return;
+    // Só recarrega automaticamente se o usuário ainda não iniciou o preenchimento
+    if (!state.usuario && !state.bloco) {
+      recarregando = true;
+      window.location.reload();
+    }
+  });
+
   window.addEventListener('load', () => {
-    navigator.serviceWorker.register('service-worker.js').catch(() => {});
+    navigator.serviceWorker
+      .register('service-worker.js', { updateViaCache: 'none' })
+      .then((reg) => {
+        if (navigator.onLine) {
+          reg.update().catch(() => {});
+        }
+        window.addEventListener('online', () => {
+          reg.update().catch(() => {});
+        });
+      })
+      .catch(() => {});
   });
 }
 
+inicializarArmazenamento();
 atualizaHeader();
 </script>
 </body>

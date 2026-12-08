@@ -1,6 +1,6 @@
 {
   "name": "Inventário Patrimonial",
-  "description": "Aplicativo PWA para inventário patrimonial com leitura de QR Code, código de barras, OCR e exportação em CSV e ZIP.",
+  "description": "Aplicativo PWA para inventário patrimonial com leitura de QR Code, código de barras, OCR local/aparelho e exportação em CSV e ZIP.",
   "requestFramePermissions": [
     "camera"
   ]
