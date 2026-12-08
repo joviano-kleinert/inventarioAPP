@@ -801,13 +801,61 @@ async function colarPatrimonio() {
       mostrarAviso('comStatus', 'Área de transferência vazia.');
       return;
     }
+    const composto = limpo.match(/\d+(?:[.,\-\/]\d+)+/);
     const digitos = (limpo.match(/\d{2,}/g) || []).join('');
-    document.getElementById('patrimonio').value = digitos || limpo;
+    document.getElementById('patrimonio').value = (composto && composto[0]) || digitos || limpo;
     mostrarAviso('comStatus', 'Número colado!', 'ok');
   } catch {
     document.getElementById('patrimonio').focus();
     mostrarAviso('comStatus', 'Toque e segure no campo "Número do patrimônio" para colar.');
   }
+}
+
+function extrairCandidatosOCR(text) {
+  const texto = String(text || '');
+  const vistos = new Set();
+  const candidatos = [];
+
+  const adicionar = (num, label) => {
+    const val = String(num || '').trim();
+    if (!val || vistos.has(val)) return;
+    vistos.add(val);
+    candidatos.push({ number: val, label });
+  };
+
+  // 1. Números completos com separadores (pontos, vírgulas, hífens, barras), ex.: 15.14.083
+  const compostosBrutos = texto.match(/\d+(?:[.,\-\/]\s*\d+)+/g) || [];
+  const compostos = compostosBrutos
+    .map(s => s.replace(/\s+/g, ''))
+    .sort((a, b) => b.length - a.length);
+
+  for (const comp of compostos) {
+    adicionar(comp, 'Completo');
+  }
+
+  // 2. Números separados (partes dos compostos e demais sequências numéricas)
+  const separados = [];
+  for (const comp of compostos) {
+    for (const parte of comp.split(/[.,\-\/]+/)) {
+      if (parte) separados.push(parte);
+    }
+  }
+  const avulsos = texto.match(/\d{2,}/g) || [];
+  for (const n of avulsos) {
+    separados.push(n);
+  }
+
+  // Ordena partes avulsas mais longas primeiro, mantendo partes dos compostos visíveis
+  const separadosUnicos = Array.from(new Set(separados));
+  if (compostos.length === 0) {
+    separadosUnicos.sort((a, b) => b.length - a.length);
+  }
+
+  for (const seg of separadosUnicos) {
+    adicionar(seg, compostos.length > 0 ? 'Separado' : (candidatos.length === 0 ? 'Mais provável' : 'Detectado'));
+  }
+
+  return candidatos;
 }
 
 async function executarOCR(imageDataUrl) {
@@ -823,10 +871,8 @@ async function executarOCR(imageDataUrl) {
     }
     const processada = await preProcessarParaOCR(imageDataUrl);
     const { data: { text } } = await Tesseract.recognize(processada, 'eng');
-    const encontrados = Array.from(new Set(text.match(/\d{2,}/g) || []));
-    if (encontrados.length > 0) {
-      const ordenado = [...encontrados].sort((a, b) => b.length - a.length);
-      const candidates = ordenado.map((n, i) => ({ number: n, label: i === 0 ? 'Mais provável' : 'Detectado' }));
+    const candidates = extrairCandidatosOCR(text);
+    if (candidates.length > 0) {
       document.getElementById('patrimonio').value = candidates[0].number;
       renderizarCandidatosOCR(candidates, '');
       const msgExtra = candidates.length > 1 ? ' (toque abaixo para escolher outro)' : '';
