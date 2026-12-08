@@ -45,6 +45,12 @@
   .metodos{display:grid;grid-template-columns:1fr 1fr;gap:8px;margin-top:8px}
   .metodos button{padding:12px;font-size:14px;background:#fff;border:1px solid var(--bd);border-radius:10px;color:var(--txt)}
   .metodos button.ativo{border-color:var(--pri);background:#eef5ff;color:var(--pri)}
+  .foto-acoes{display:grid;grid-template-columns:1fr 1fr;gap:10px;margin-top:6px}
+  .foto-acoes button{padding:14px 12px;min-height:54px;font-size:15px;font-weight:600;
+    background:#fff;color:var(--pri);border:1.5px solid var(--pri);border-radius:10px;
+    display:flex;align-items:center;justify-content:center;gap:6px;line-height:1.2}
+  .foto-acoes button:active{background:#eef5ff;border-color:var(--pri-2);color:var(--pri-2)}
+  .foto-acoes button.cam{background:#eef5ff;color:var(--pri-2)}
   .preview{margin-top:10px}
   .preview img{max-width:100%;max-height:220px;border-radius:10px;border:1px solid var(--bd);display:block}
   .item{display:flex;gap:10px;align-items:flex-start;padding:10px;border:1px solid var(--bd);border-radius:10px;margin-bottom:8px;background:#fff}
@@ -164,8 +170,13 @@
       <h2 style="margin:0 0 4px;font-size:18px">Item sem patrimônio</h2>
       <label for="nomeSem">Nome do item</label>
       <input id="nomeSem" type="text" placeholder="Ex.: Cadeira giratória">
-      <label for="fotoSem">Foto</label>
-      <input id="fotoSem" type="file" accept="image/*" capture="environment">
+      <label>Foto</label>
+      <div class="foto-acoes">
+        <button type="button" onclick="escolherFoto('fotoSemGaleria')">🖼️ Escolher imagem</button>
+        <button type="button" class="cam" onclick="escolherFoto('fotoSemCamera')">📷 Abrir câmera</button>
+      </div>
+      <input id="fotoSemGaleria" class="hidden" type="file" accept="image/*">
+      <input id="fotoSemCamera" class="hidden" type="file" accept="image/*" capture="environment">
       <div class="preview hidden" id="previewSem"><img id="imgSem" alt="Prévia"></div>
       <div id="semStatus" class="aviso hidden"></div>
       <div class="foot">
@@ -197,8 +208,13 @@
       </div>
 
       <div id="painel-ocr" class="hidden">
-        <label for="fotoOCR">Foto do número</label>
-        <input id="fotoOCR" type="file" accept="image/*" capture="environment">
+        <label>Foto do número</label>
+        <div class="foto-acoes">
+          <button type="button" onclick="escolherFoto('fotoOCRGaleria')">🖼️ Escolher imagem</button>
+          <button type="button" class="cam" onclick="escolherFoto('fotoOCRCamera')">📷 Abrir câmera</button>
+        </div>
+        <input id="fotoOCRGaleria" class="hidden" type="file" accept="image/*">
+        <input id="fotoOCRCamera" class="hidden" type="file" accept="image/*" capture="environment">
 
         <div id="ocrViewer" class="ocr-viewer hidden">
           <div class="ocr-canvas-wrap">
@@ -227,8 +243,13 @@
         <button type="button" class="btn-sec btn-sm" onclick="colarPatrimonio()" style="flex:1;white-space:nowrap">📋 Colar</button>
       </div>
 
-      <label for="fotoCom">Foto (opcional)</label>
-      <input id="fotoCom" type="file" accept="image/*" capture="environment">
+      <label>Foto (opcional)</label>
+      <div class="foto-acoes">
+        <button type="button" onclick="escolherFoto('fotoComGaleria')">🖼️ Escolher imagem</button>
+        <button type="button" class="cam" onclick="escolherFoto('fotoComCamera')">📷 Abrir câmera</button>
+      </div>
+      <input id="fotoComGaleria" class="hidden" type="file" accept="image/*">
+      <input id="fotoComCamera" class="hidden" type="file" accept="image/*" capture="environment">
       <div class="preview hidden" id="previewCom"><img id="imgCom" alt="Prévia"></div>
 
       <div id="comStatus" class="aviso hidden"></div>
@@ -437,7 +458,8 @@ function irParaTipo() {
 }
 function irParaSem() {
   document.getElementById('nomeSem').value = '';
-  document.getElementById('fotoSem').value = '';
+  document.getElementById('fotoSemGaleria').value = '';
+  document.getElementById('fotoSemCamera').value = '';
   document.getElementById('previewSem').classList.add('hidden');
   mostrarAviso('semStatus', '');
   imagemAtual.sem = null;
@@ -447,8 +469,10 @@ function irParaSem() {
 function irParaCom() {
   document.getElementById('gestora').value = '';
   document.getElementById('patrimonio').value = '';
-  document.getElementById('fotoCom').value = '';
-  document.getElementById('fotoOCR').value = '';
+  document.getElementById('fotoComGaleria').value = '';
+  document.getElementById('fotoComCamera').value = '';
+  document.getElementById('fotoOCRGaleria').value = '';
+  document.getElementById('fotoOCRCamera').value = '';
   document.getElementById('previewCom').classList.add('hidden');
   document.getElementById('ocrViewer').classList.add('hidden');
   document.getElementById('ocrCandidatos').classList.add('hidden');
@@ -896,8 +920,14 @@ async function lerImagemInteira() {
   await executarOCR(ocrState.dataUrl);
 }
 
-document.getElementById('fotoOCR').addEventListener('change', async (ev) => {
-  const file = ev.target.files[0];
+function escolherFoto(inputId) {
+  const inp = document.getElementById(inputId);
+  if (!inp) return;
+  inp.value = '';
+  inp.click();
+}
+
+async function processarArquivoOCR(file) {
   if (!file) return;
   mostrarAviso('ocrStatus', 'Carregando imagem...');
   try {
@@ -912,7 +942,10 @@ document.getElementById('fotoOCR').addEventListener('change', async (ev) => {
   } catch (e) {
     mostrarAviso('ocrStatus', 'Não foi possível abrir a imagem.', 'err');
   }
-});
+}
+
+document.getElementById('fotoOCRGaleria').addEventListener('change', (ev) => processarArquivoOCR(ev.target.files[0]));
+document.getElementById('fotoOCRCamera').addEventListener('change', (ev) => processarArquivoOCR(ev.target.files[0]));
 
 /* ============ FOTOS COM COMPRESSÃO ============ */
 function lerArquivoComoDataURL(file) {
@@ -950,8 +983,8 @@ async function lerEComprimirImagem(file, maxDim = 1280, quality = 0.8) {
   }
 }
 
-document.getElementById('fotoSem').addEventListener('change', async (ev) => {
-  const f = ev.target.files[0]; if (!f) return;
+async function processarFotoSem(f) {
+  if (!f) return;
   const p = lerEComprimirImagem(f);
   pendenteFoto.sem = p;
   const dataUrl = await p;
@@ -959,10 +992,10 @@ document.getElementById('fotoSem').addEventListener('change', async (ev) => {
   imagemAtual.sem = dataUrl;
   document.getElementById('imgSem').src = dataUrl;
   document.getElementById('previewSem').classList.remove('hidden');
-});
+}
 
-document.getElementById('fotoCom').addEventListener('change', async (ev) => {
-  const f = ev.target.files[0]; if (!f) return;
+async function processarFotoCom(f) {
+  if (!f) return;
   const p = lerEComprimirImagem(f);
   pendenteFoto.com = p;
   const dataUrl = await p;
@@ -970,7 +1003,12 @@ document.getElementById('fotoCom').addEventListener('change', async (ev) => {
   imagemAtual.com = dataUrl;
   document.getElementById('imgCom').src = dataUrl;
   document.getElementById('previewCom').classList.remove('hidden');
-});
+}
+
+document.getElementById('fotoSemGaleria').addEventListener('change', (ev) => processarFotoSem(ev.target.files[0]));
+document.getElementById('fotoSemCamera').addEventListener('change', (ev) => processarFotoSem(ev.target.files[0]));
+document.getElementById('fotoComGaleria').addEventListener('change', (ev) => processarFotoCom(ev.target.files[0]));
+document.getElementById('fotoComCamera').addEventListener('change', (ev) => processarFotoCom(ev.target.files[0]));
 
 /* ============ NOME DA IMAGEM ============ */
 function sanitizar(s) {
@@ -1170,17 +1208,29 @@ function setStatusExport(msg, ok) {
 }
 
 async function compartilharOuBaixar(blob, filename) {
-  try {
-    const file = new File([blob], filename, { type: blob.type });
-    if (navigator.canShare && navigator.canShare({ files: [file] })) {
-      await navigator.share({ files: [file], title: 'Inventário Patrimonial' });
-      return 'Compartilhado.';
-    }
-  } catch(_) {}
+  // 1. Faz o download local imediatamente (atrasa revokeObjectURL para o Android concluir a leitura)
   const url = URL.createObjectURL(blob);
   const a = document.createElement('a');
-  a.href = url; a.download = filename; document.body.appendChild(a); a.click();
-  a.remove(); URL.revokeObjectURL(url);
+  a.href = url;
+  a.download = filename;
+  document.body.appendChild(a);
+  a.click();
+  a.remove();
+  setTimeout(() => URL.revokeObjectURL(url), 5000);
+
+  // 2. Abre a folha de compartilhamento nativa do Android/sistema para exportar
+  const mimeLimpo = filename.endsWith('.zip') ? 'application/zip' : 'text/csv';
+  try {
+    const file = new File([blob], filename, { type: mimeLimpo });
+    if (navigator.canShare && navigator.canShare({ files: [file] })) {
+      await navigator.share({ files: [file], title: 'Inventário Patrimonial' });
+      return 'Arquivo baixado e compartilhado.';
+    }
+  } catch (e) {
+    if (e && e.name === 'AbortError') {
+      return 'Arquivo baixado (compartilhamento cancelado).';
+    }
+  }
   return 'Arquivo baixado.';
 }
 
@@ -1215,7 +1265,7 @@ async function exportarZip() {
       pastaImg.file(it.filename, base64, { base64: true });
     }
   }
-  const blob = await zip.generateAsync({ type: 'blob' });
+  const blob = await zip.generateAsync({ type: 'blob', mimeType: 'application/zip' });
   const msg = await compartilharOuBaixar(blob, nomeArquivo('zip'));
   setStatusExport('ZIP: ' + msg, true);
 }
